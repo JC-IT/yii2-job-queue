@@ -28,7 +28,11 @@
         "codeception/module-yii2": "^2.0",
         "codeception/module-asserts": "^3.0",
         "scrutinizer/ocular": "^1.9",
-        "squizlabs/php_codesniffer": "^3.12"
+        "squizlabs/php_codesniffer": "^3.12",
+        "yidas/yii2-composer-bower-skip": "^2.0"
+    },
+    "suggest": {
+        "ext-pcntl": "Lets the daemon finish its current job when it is asked to stop, and keep long jobs reserved"
     },
     "repositories": [],
     "autoload": {
