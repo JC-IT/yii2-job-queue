@@ -44,11 +44,11 @@ to the `require` section of your `composer.json` file.
         \League\Tactician\Handler\CommandNameExtractor\CommandNameExtractor::class => \League\Tactician\Handler\CommandNameExtractor\ClassNameExtractor::class,
         \League\Tactician\Handler\Locator\HandlerLocator::class => \JCIT\jobqueue\components\ContainerMapLocator::class,
         \JCIT\jobqueue\interfaces\JobFactoryInterface::class => \JCIT\jobqueue\factories\JobFactory::class,
-        \JCIT\jobqueue\interfaces\JobQueueInterface::class => \JCIT\jobqueue\components\Beanstalk::class,
+        \JCIT\jobqueue\interfaces\JobQueueInterface::class => \JCIT\jobqueue\components\jobQueues\Beanstalk::class,
         \League\Tactician\Handler\MethodNameInflector\MethodNameInflector::class => \League\Tactician\Handler\MethodNameInflector\HandleInflector::class,
-        \Pheanstalk\Contract\PheanstalkInterface::class => \JCIT\jobqueue\components\Beanstalk::class,
+        \Pheanstalk\Contract\PheanstalkSubscriberInterface::class => \Pheanstalk\Pheanstalk::class,
         \Pheanstalk\Contract\SocketFactoryInterface::class => function() {
-            return new \Pheanstalk\SocketFactory('localhost', 11300, 10);
+            return new \Pheanstalk\SocketFactory('localhost', 11300);
         },
     ]
 ],
@@ -69,6 +69,12 @@ public function actions(): array
 ### Optional: install daemon as service
 
 Look [here](https://www.yiiframework.com/extension/yiisoft/yii2-queue/doc/guide/2.0/en/worker) to see an example how a console action can be installed as a linux service.
+
+When the `pcntl` extension is installed, the daemon:
+- Finishes its current job when it receives `SIGTERM` or `SIGINT`. Give the service enough time to do so, i.e. with `TimeoutStopSec` in systemd.
+- Keeps its current job reserved, also when it takes longer than its `ttr`, by touching it every 20 seconds (`touchInterval` of the action). The `ttr` of a job must be higher than this interval.
+  - PHP cannot do this during a single blocking call, i.e. `exec()` or a slow query. The `ttr` must also be higher than the longest one, otherwise another worker can start the same job.
+  - It uses `SIGALRM`, so a `sleep()` in a handler can return early.
 
 ## Quick test
 
@@ -109,6 +115,16 @@ class JobQueueController extends \yii\console\Controller
 - Create Job (that implements `\JCIT\jobqueue\interfaces\JobInterface::class`) which should not do more than carry data
 - Create JobHandler (that implements `\JCIT\jobqueue\interfaces\JobHandlerInterface::class`) which handles the handling of the job
   - Injection should be done on construction of the handler
+
+## Failed jobs
+What happens with a job depends on what its handler throws:
+- `\JCIT\jobqueue\exceptions\PermanentException`: the job is deleted
+- `\JCIT\jobqueue\exceptions\RetryException`: the job is handled again after `delay` seconds, it is buried after `maxAttempts` attempts. Only use this when the handler can safely run again.
+- Anything else: the job is buried
+
+```php
+throw new \JCIT\jobqueue\exceptions\RetryException('Mail server unavailable', delay: 60, maxAttempts: 5, previous: $e);
+```
 
 ## Logging
 To extend with an easy ActiveRecord logging of the jobs, look at https://packagist.org/packages/jc-it/yii2-job-queue-logging.

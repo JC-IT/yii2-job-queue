@@ -29,11 +29,21 @@ class Beanstalk implements JobQueueInterface
             ($this->beforePut)($job);
         }
 
-        $this->pheanstalk->put(
-            $this->jobFactory->saveToJson($job),
-            $priority,
-            $delay,
-            $ttr
-        );
+        $data = $this->jobFactory->saveToJson($job);
+
+        // The daemon touches its current job on SIGALRM, that must not happen halfway another command on the same connection
+        $holdSignals = function_exists('pcntl_sigprocmask');
+        $previousSignals = [];
+        if ($holdSignals) {
+            pcntl_sigprocmask(SIG_BLOCK, [SIGALRM], $previousSignals);
+        }
+
+        try {
+            $this->pheanstalk->put($data, $priority, $delay, $ttr);
+        } finally {
+            if ($holdSignals) {
+                pcntl_sigprocmask(SIG_SETMASK, $previousSignals);
+            }
+        }
     }
 }
