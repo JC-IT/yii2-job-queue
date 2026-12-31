@@ -21,6 +21,8 @@ use Pheanstalk\Values\JobStats;
 use Pheanstalk\Values\TubeName;
 use PHPUnit\Framework\MockObject\MockObject;
 use yii\base\BaseObject;
+use yii\base\InvalidConfigException;
+use yii\base\Module;
 use yii\console\Application;
 use yii\console\Controller;
 use yii\db\Connection;
@@ -49,7 +51,7 @@ class DaemonActionTest extends Unit
         parent::_after();
     }
 
-    private function createBeanstalk(int $releases = 0): BeanstalkInterface&MockObject
+    private function createBeanstalk(int $releases = 0, ?\Throwable $touchException = null): BeanstalkInterface&MockObject
     {
         $jobId = new JobId('1');
         $job = new Job($jobId, (new JobFactory())->saveToJson(new HelloJob('world')));
@@ -69,7 +71,12 @@ class DaemonActionTest extends Unit
         $beanstalk->method('release')->willReturnCallback(
             fn (JobIdInterface $job, int $priority, int $delay) => $this->log->append("released {$priority} {$delay}")
         );
-        $beanstalk->method('touch')->willReturnCallback(fn () => $this->log->append('touched'));
+        $beanstalk->method('touch')->willReturnCallback(function () use ($touchException) {
+            $this->log->append('touched');
+            if ($touchException) {
+                throw $touchException;
+            }
+        });
 
         return $beanstalk;
     }
@@ -174,5 +181,61 @@ class DaemonActionTest extends Unit
             $this->log->append('handled');
         });
         $this->assertSame(['handled', 'deleted', 'Stopped'], $this->log->getArrayCopy());
+    }
+
+    public function testContinuesJobWhenTouchFails(): void
+    {
+        if (!function_exists('pcntl_alarm')) {
+            $this->markTestSkipped('The pcntl extension is required.');
+        }
+
+        $beanstalk = $this->createBeanstalk(touchException: new \RuntimeException('Connection lost'));
+        $beanstalk->expects($this->once())
+            ->method('delete')
+            ->willReturnCallback(fn () => $this->log->append('deleted'));
+
+        $this->runAction($beanstalk, function () {
+            posix_kill(posix_getpid(), SIGALRM);
+            $this->log->append('handled');
+        });
+        $this->assertSame(['touched', 'handled', 'deleted', 'No more jobs'], $this->log->getArrayCopy());
+    }
+
+    public function testDoesNotTouchFinishedJob(): void
+    {
+        if (!function_exists('pcntl_alarm')) {
+            $this->markTestSkipped('The pcntl extension is required.');
+        }
+
+        $beanstalk = $this->createBeanstalk();
+        $beanstalk->expects($this->once())
+            ->method('delete')
+            ->willReturnCallback(function () {
+                posix_kill(posix_getpid(), SIGALRM);
+                $this->log->append('deleted');
+            });
+
+        $this->runAction($beanstalk, fn () => null);
+        $this->assertSame(['deleted', 'No more jobs'], $this->log->getArrayCopy());
+    }
+
+    public function testTouchingCanBeDisabled(): void
+    {
+        if (!function_exists('pcntl_alarm')) {
+            $this->markTestSkipped('The pcntl extension is required.');
+        }
+
+        // Returns the seconds that were left on the alarm
+        $this->runAction($this->createBeanstalk(), fn () => $this->log->append(pcntl_alarm(0)), ['touchInterval' => 0]);
+        $this->assertSame([0, 'No more jobs'], $this->log->getArrayCopy());
+    }
+
+    public function testRequiresConsoleApplication(): void
+    {
+        new Application(['id' => 'test', 'basePath' => __DIR__]);
+        $controller = new Controller('job-queue', new Module('test'));
+
+        $this->expectException(InvalidConfigException::class);
+        new DaemonAction('daemon', $controller, $this->createBeanstalk(), new CommandBus([]), new Connection(), new JobFactory());
     }
 }
