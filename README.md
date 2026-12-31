@@ -1,8 +1,10 @@
 # Job Queue for Yii2 (based on Beanstalkd)
 
-[![Scrutinizer Code Quality](https://scrutinizer-ci.com/g/JC-IT/yii2-job-queue/badges/quality-score.png?b=master)](https://scrutinizer-ci.com/g/JC-IT/yii2-job-queue/?branch=master)
-[![Code Coverage](https://scrutinizer-ci.com/g/JC-IT/yii2-job-queue/badges/coverage.png?b=master)](https://scrutinizer-ci.com/g/JC-IT/yii2-job-queue/?branch=master)
-[![Build Status](https://scrutinizer-ci.com/g/JC-IT/yii2-job-queue/badges/build.png?b=master)](https://scrutinizer-ci.com/g/JC-IT/yii2-job-queue/build-status/master)
+[![Build status](https://github.com/JC-IT/yii2-job-queue/actions/workflows/ci.yaml/badge.svg?branch=master)](https://github.com/JC-IT/yii2-job-queue/actions/workflows/ci.yaml?query=branch%3Amaster)
+[![Code coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FJC-IT%2Fyii2-job-queue%2Fbadges%2Fcoverage.json)](https://github.com/JC-IT/yii2-job-queue/actions/workflows/ci.yaml?query=branch%3Amaster)
+[![Latest version](https://img.shields.io/packagist/v/jc-it/yii2-job-queue)](https://packagist.org/packages/jc-it/yii2-job-queue)
+[![PHP version](https://img.shields.io/packagist/dependency-v/jc-it/yii2-job-queue/php)](https://packagist.org/packages/jc-it/yii2-job-queue)
+[![License](https://img.shields.io/packagist/l/jc-it/yii2-job-queue)](LICENSE)
 
 This extension provides a package that implements a queue, workers and jobs.
 
